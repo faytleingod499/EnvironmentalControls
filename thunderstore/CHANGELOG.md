@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- Hover pop-ups now use the game's own style.
+
 ## 1.1.0
 - New skies: a deep blue Day sky with sun and clouds, a Night sky with stars, the Milky Way and the moon, and Real time, which follows your own clock through sunrise and sunset.
 - Switching skies fades through sunset or sunrise.

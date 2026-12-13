@@ -67,6 +67,24 @@ func run():
 		var clicked = mod.menu.visible
 		if not clicked: fails += 1
 		print(("ok   " if clicked else "FAIL ") + str(size) + ": a click opens the menu")
+		var tips = root.get_node("Tooltip")
+		mouse("motion", Vector2(5, 5))
+		yield(secs(0.1), "completed")
+		var sky_button = mod.sky_buttons["night"]
+		mouse("motion", to_window.xform(sky_button.get_global_rect().position + sky_button.rect_size / 2))
+		yield(secs(0.3), "completed")
+		var shown = tips.panel.visible and "Night" in tips.current_header and sky_button.is_hovered()
+		if not shown: fails += 1
+		print(("ok   " if shown else "FAIL ") + str(size) + ": game hover box over a menu button, button lit")
+		if size.x == 1280 and OS.get_environment("OUT") != "":
+			var img = root.get_texture().get_data()
+			img.flip_y()
+			img.save_png(OS.get_environment("OUT"))
+		mouse("motion", Vector2(5, 5))
+		yield(secs(0.2), "completed")
+		var gone = not tips.panel.visible
+		if not gone: fails += 1
+		print(("ok   " if gone else "FAIL ") + str(size) + ": hover box goes away")
 		mod.menu.visible = false
 	Directory.new().remove("user://environmentalcontrols.json")
 	print("SUMMARY fails=", fails)

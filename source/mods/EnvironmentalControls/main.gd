@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.1.0"
+const VERSION = "1.1.1"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -182,10 +182,10 @@ func _build_ui():
 	button.rect_size = Vector2(34, 34)
 	button.rect_position = button_pos
 	button.visible = false
-	button.hint_tooltip = "Environmental Controls (F8). Drag to move."
 	button.connect("draw", self, "_draw_button")
 	button.connect("gui_input", self, "_on_button_input")
 	layer.add_child(button)
+	_add_tooltip(button, "Environment", "Click (or press F8) for weather and sky. Drag to move this button")
 
 	menu = PanelContainer.new()
 	menu.visible = false
@@ -209,7 +209,7 @@ func _build_ui():
 
 	for option in OPTIONS:
 		var b = _button("")
-		b.hint_tooltip = option[2]
+		_add_tooltip(b, option[1], option[2])
 		b.connect("pressed", self, "_on_toggle", [option[0]])
 		column.add_child(b)
 		toggles[option[0]] = b
@@ -225,13 +225,13 @@ func _build_ui():
 	column.add_child(grid)
 	for choice in SKIES:
 		var b = _button(choice[1])
-		b.hint_tooltip = choice[2]
+		_add_tooltip(b, choice[1], choice[2])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.connect("pressed", self, "set_sky", [choice[0]])
 		grid.add_child(b)
 		sky_buttons[choice[0]] = b
 	sky_clouds_button = _button("")
-	sky_clouds_button.hint_tooltip = "The white clouds painted on the Day, Night and Real time skies"
+	_add_tooltip(sky_clouds_button, "Sky clouds", "The white clouds painted on the Day, Night and Real time skies")
 	sky_clouds_button.connect("pressed", self, "_on_sky_clouds")
 	column.add_child(sky_clouds_button)
 	_refresh_menu()
@@ -239,6 +239,26 @@ func _build_ui():
 
 func _on_sky_clouds():
 	set_sky_clouds(not sky_clouds)
+
+
+# the game's own hover box (the one the backpack uses), like the other mods
+func _add_tooltip(control, header, body):
+	var path = "res://Scenes/Singletons/Tooltips/tooltip_node.tscn"
+	var box = get_node_or_null("/root/Tooltip")
+	var scene = load(path) if ResourceLoader.exists(path) else null
+	if scene == null or box == null:
+		control.hint_tooltip = body    # no game hover box here, the plain one will do
+		return
+	var tip = scene.instance()
+	tip.header = "[color=#6a4420]" + header + "[/color]"
+	tip.body = body
+	control.add_child(tip)
+	# let the button itself take the mouse, so it still lights up, clicks and drags
+	tip.disconnect("mouse_entered", box, "_hover_enter")
+	tip.disconnect("mouse_exited", box, "_hover_exit")
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	control.connect("mouse_entered", box, "_hover_enter", [tip])
+	control.connect("mouse_exited", box, "_hover_exit", [tip])
 
 
 func _button(text):
