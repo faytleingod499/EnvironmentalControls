@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.1.1"
+const VERSION = "1.1.2"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -37,6 +37,7 @@ var menu
 var toggles = {}
 var pressed = false
 var dragging = false
+var btn_hover = false
 var press_pos = Vector2()
 var drag_offset = Vector2()
 
@@ -184,6 +185,8 @@ func _build_ui():
 	button.visible = false
 	button.connect("draw", self, "_draw_button")
 	button.connect("gui_input", self, "_on_button_input")
+	button.connect("mouse_entered", self, "_on_button_hover", [true])
+	button.connect("mouse_exited", self, "_on_button_hover", [false])
 	layer.add_child(button)
 	_add_tooltip(button, "Environment", "Click (or press F8) for weather and sky. Drag to move this button")
 
@@ -330,19 +333,32 @@ func _update_button():
 	button.visible = show
 	if not show:
 		menu.visible = false
+	button.update()
 
 
+# same glass look as the EtherPets paw, the Plushie bear and the Magic Rods button
 func _draw_button():
-	var all_on = enabled.rain and enabled.clouds and enabled.fog
-	button.draw_style_box(_glass(Color(0.06, 0.12, 0.18, 0.6), Color(0.55, 1.0, 1.0, 0.5), 8), Rect2(0, 0, 34, 34))
-	button.draw_circle(Vector2(21, 13), 6.5, Color(1.0, 0.86, 0.4))
-	var white = Color(0.92, 0.98, 1.0)
-	button.draw_circle(Vector2(11, 21), 5.0, white)
+	var box = button.rect_size
+	var fill = Color(0.3, 1.0, 1.0, 0.30 if btn_hover else 0.16)
+	if menu.visible:
+		fill = Color(0.3, 1.0, 1.0, 0.45)
+	var edge = Color(0.55, 1.0, 1.0, 0.8 if btn_hover else 0.5)
+	var style = _glass(fill, edge, 8)
+	button.draw_style_box(style, Rect2(Vector2(), box))
+	var white = Color(1, 1, 1, 0.95)
+	var soft = Color(0.75, 0.95, 1.0, 0.95)
+	button.draw_circle(Vector2(21, 13), 6.5, soft)     # sun
+	button.draw_circle(Vector2(11, 21), 5.0, white)    # cloud
 	button.draw_circle(Vector2(17, 18), 6.5, white)
 	button.draw_circle(Vector2(23, 22), 4.5, white)
 	button.draw_rect(Rect2(11, 21, 12, 5.5), white)
-	if not all_on:
-		button.draw_line(Vector2(7, 28), Vector2(28, 7), Color(1.0, 0.35, 0.35), 2.5, true)
+	if not (enabled.rain and enabled.clouds and enabled.fog):
+		button.draw_line(Vector2(7, 28), Vector2(28, 7), Color(1.0, 0.35, 0.35, 0.95), 2.2, true)
+
+
+func _on_button_hover(inside):
+	btn_hover = inside
+	button.update()
 
 
 func _on_button_input(event):

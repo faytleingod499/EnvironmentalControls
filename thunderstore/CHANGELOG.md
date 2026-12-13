@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.2
+- The on-screen button now has the same aqua glass look as the other buttons.
+
 ## 1.1.1
 - Hover pop-ups now use the game's own style.
 
