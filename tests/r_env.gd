@@ -60,6 +60,10 @@ func run():
 		print("saved ", state[0])
 	mod.button.visible = true
 	mod.set_process(false)
+	mod.enabled = {"rain": false, "clouds": true, "fog": true}
+	mod._apply()
+	mod._refresh_menu()
+	mod.button.update()
 	mod._toggle_menu()
 	yield(secs(1.0), "completed")
 	var ui = root.get_texture().get_data()
