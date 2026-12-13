@@ -1,4 +1,7 @@
 # Changelog
 
+## 1.0.1
+- With Clouds off, snow themes from other mods now color the sky even under a rain cloud.
+
 ## 1.0.0
 - First version: separate switches for rain (with its sound), clouds and fog.

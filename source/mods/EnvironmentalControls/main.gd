@@ -2,10 +2,8 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.0.0"
+const VERSION = "1.0.1"
 const CONFIG_PATH = "user://environmentalcontrols.json"
-const CLEAR_COLOR = Color("#ffeed5")  # game_worldenv.gd's clear-weather color and light
-const CLEAR_LIGHT = 0.12
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
 	["rain", "Rain", "Falling rain and the rain sound"],
@@ -102,17 +100,19 @@ func _apply_env():
 		env.fog_enabled = true
 		env.remove_meta(HID)
 
-	# the game dims and grays everything while you stand under a rain cloud
+	# the game dims and grays everything while you stand under a rain cloud. Put its sky into the
+	# clear-weather state instead, so mods that only color a clear sky (snow themes) still can.
 	if not enabled.clouds and world_env.rain:
-		world_env.des_color = CLEAR_COLOR
-		world_env.des_light = CLEAR_LIGHT
-		world_env.des_fog = world_env.default_fog
-		world_env.des_fog_end = world_env.default_fog_end
+		world_env._rain_env(false, true)
 		overcast_cleared = true
-	elif overcast_cleared and (enabled.clouds or not world_env.rain):
+	elif enabled.clouds and overcast_cleared:
 		overcast_cleared = false
-		if world_env.rain:
-			world_env._rain_env(true, true)
+		world_env._rain_env(_player_in_rain(), true)
+
+
+func _player_in_rain():
+	var list = get_tree().get_nodes_in_group("controlled_player")
+	return not list.empty() and list[0].get("in_rain") == true
 
 
 func _find_world_env():
