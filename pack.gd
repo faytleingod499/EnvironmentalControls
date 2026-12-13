@@ -3,7 +3,7 @@
 # (PCK_OUT and PCK_SRC_DIR can be set to absolute paths; PCK_SRC_DIR must be source/mods/EnvironmentalControls.)
 extends SceneTree
 
-const FILES = ["main.gd"]
+const FILES = ["main.gd", "sky.gd"]
 
 func _init():
 	var out = OS.get_environment("PCK_OUT")

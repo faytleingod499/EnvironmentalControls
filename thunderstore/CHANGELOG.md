@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+- New skies: a deep blue Day sky with sun and clouds, a Night sky with stars, the Milky Way and the moon, and Real time, which follows your own clock through sunrise and sunset.
+- Switching skies fades through sunset or sunrise.
+
 ## 1.0.2
 - The button now stays under your mouse while you drag it, at any window size.
 

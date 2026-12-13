@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.0.2"
+const VERSION = "1.1.0"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -13,6 +13,19 @@ const OPTIONS = [
 
 var enabled = {"rain": true, "clouds": true, "fog": true}
 var button_pos = Vector2(56, 380)
+
+const SKIES = [
+	["game", "Game", "The game's own sky (and any other sky mod)"],
+	["day", "Day", "Deep blue sky, sun and a few clouds"],
+	["night", "Night", "Stars, the Milky Way and the moon"],
+	["time", "Real time", "Follows your own clock, with sunrise and sunset"],
+]
+
+var sky_mode = "game"
+var sky_clouds = true
+var sky
+var sky_buttons = {}
+var sky_clouds_button
 
 var world_env = null
 var search_wait = 0.0
@@ -30,12 +43,17 @@ var drag_offset = Vector2()
 
 func _ready():
 	_load_config()
+	sky = load("res://mods/EnvironmentalControls/sky.gd").new()
+	add_child(sky)
+	sky.clouds = sky_clouds
+	sky.set_mode(sky_mode, true)
 	_build_ui()
 	print("[EnvironmentalControls] version ", VERSION, " loaded")
 
 
 func _exit_tree():
 	enabled = {"rain": true, "clouds": true, "fog": true}
+	sky.set_mode("game")
 	_apply()
 
 
@@ -44,13 +62,31 @@ func _process(delta):
 	if (world_env == null or not is_instance_valid(world_env)) and search_wait <= 0.0:
 		search_wait = 1.0
 		world_env = _find_world_env()
+	sky.advance(delta)
 	_apply()
+	sky.world_env = world_env
+	sky.apply()
 	_update_button()
 
 
 func set_enabled(key, on):
 	enabled[key] = on
 	_apply()
+	_refresh_menu()
+	_save_config()
+
+
+func set_sky(mode):
+	sky_mode = mode
+	sky.world_env = world_env
+	sky.set_mode(mode)
+	_refresh_menu()
+	_save_config()
+
+
+func set_sky_clouds(on):
+	sky_clouds = on
+	sky.clouds = on
 	_refresh_menu()
 	_save_config()
 
@@ -177,7 +213,32 @@ func _build_ui():
 		b.connect("pressed", self, "_on_toggle", [option[0]])
 		column.add_child(b)
 		toggles[option[0]] = b
+	column.add_child(HSeparator.new())
+	var sky_title = Label.new()
+	sky_title.text = "Sky"
+	sky_title.add_color_override("font_color", Color(0.75, 0.95, 1.0))
+	column.add_child(sky_title)
+	var grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_constant_override("hseparation", 6)
+	grid.add_constant_override("vseparation", 6)
+	column.add_child(grid)
+	for choice in SKIES:
+		var b = _button(choice[1])
+		b.hint_tooltip = choice[2]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.connect("pressed", self, "set_sky", [choice[0]])
+		grid.add_child(b)
+		sky_buttons[choice[0]] = b
+	sky_clouds_button = _button("")
+	sky_clouds_button.hint_tooltip = "The white clouds painted on the Day, Night and Real time skies"
+	sky_clouds_button.connect("pressed", self, "_on_sky_clouds")
+	column.add_child(sky_clouds_button)
 	_refresh_menu()
+
+
+func _on_sky_clouds():
+	set_sky_clouds(not sky_clouds)
 
 
 func _button(text):
@@ -210,6 +271,14 @@ func _refresh_menu():
 	for option in OPTIONS:
 		if toggles.has(option[0]):
 			toggles[option[0]].text = option[1] + ": " + ("On" if enabled[option[0]] else "Off")
+	var edge = Color(0.55, 1.0, 1.0, 0.5)
+	for key in sky_buttons.keys():
+		var chosen = key == sky_mode
+		var fill = Color(0.1, 0.75, 0.85, 0.75) if chosen else Color(0.2, 0.9, 0.95, 0.10)
+		sky_buttons[key].add_stylebox_override("normal", _glass(fill, Color(1, 1, 1, 0.9) if chosen else edge, 8))
+	if sky_clouds_button != null:
+		sky_clouds_button.text = "Sky clouds: " + ("On" if sky_clouds else "Off")
+		sky_clouds_button.disabled = sky_mode == "game"
 
 
 func _on_toggle(key):
@@ -309,6 +378,10 @@ func _load_config():
 	for key in enabled.keys():
 		if typeof(data.get(key)) == TYPE_BOOL:
 			enabled[key] = data[key]
+	if typeof(data.get("sky")) == TYPE_STRING and data.sky in ["game", "day", "night", "time"]:
+		sky_mode = data.sky
+	if typeof(data.get("sky_clouds")) == TYPE_BOOL:
+		sky_clouds = data.sky_clouds
 	if typeof(data.get("x")) == TYPE_REAL and typeof(data.get("y")) == TYPE_REAL:
 		button_pos = Vector2(data.x, data.y)
 
@@ -319,6 +392,8 @@ func _save_config():
 	if file.open(CONFIG_PATH, File.WRITE) != OK:
 		return
 	var data = enabled.duplicate()
+	data["sky"] = sky_mode
+	data["sky_clouds"] = sky_clouds
 	data["x"] = button_pos.x
 	data["y"] = button_pos.y
 	file.store_string(to_json(data))

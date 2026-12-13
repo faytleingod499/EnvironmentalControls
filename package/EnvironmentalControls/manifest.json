@@ -4,7 +4,7 @@
     "Metadata": {
         "Name": "Environmental Controls",
         "Author": "Fayt",
-        "Version": "1.0.2",
-        "Description": "Turn off rain (sight and sound), clouds and fog on your own game. Each has its own switch. Click the cloud button or press F8. Client side. This mod was coded with AI."
+        "Version": "1.1.0",
+        "Description": "Turn off rain, clouds and fog, or pick a day, night or real-time sky with sunsets, stars and a moon. Click the sun button or press F8. Client side. This mod was coded with AI."
     }
 }
