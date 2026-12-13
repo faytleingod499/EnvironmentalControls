@@ -1,0 +1,10 @@
+{
+    "Id": "EnvironmentalControls",
+    "PackPath": "EnvironmentalControls.pck",
+    "Metadata": {
+        "Name": "Environmental Controls",
+        "Author": "Fayt",
+        "Version": "1.0.0",
+        "Description": "Turn off rain (sight and sound), clouds and fog on your own game. Each has its own switch. Click the cloud button or press F8. Client side. This mod was coded with AI."
+    }
+}

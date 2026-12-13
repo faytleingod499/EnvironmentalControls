@@ -1,0 +1,322 @@
+extends Node
+# Environmental Controls: turn rain, clouds and fog off, on your own game only.
+# Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
+
+const VERSION = "1.0.0"
+const CONFIG_PATH = "user://environmentalcontrols.json"
+const CLEAR_COLOR = Color("#ffeed5")  # game_worldenv.gd's clear-weather color and light
+const CLEAR_LIGHT = 0.12
+const HID = "envc_hid"                # marks what this mod changed, so only that is put back
+const OPTIONS = [
+	["rain", "Rain", "Falling rain and the rain sound"],
+	["clouds", "Clouds", "Rain clouds and the gloom under them"],
+	["fog", "Fog", "Distance haze and the mist under rain clouds"],
+]
+
+var enabled = {"rain": true, "clouds": true, "fog": true}
+var button_pos = Vector2(56, 380)
+
+var world_env = null
+var search_wait = 0.0
+var overcast_cleared = false
+
+var layer
+var button
+var menu
+var toggles = {}
+var pressed = false
+var dragging = false
+var press_pos = Vector2()
+var drag_offset = Vector2()
+
+
+func _ready():
+	_load_config()
+	_build_ui()
+	print("[EnvironmentalControls] version ", VERSION, " loaded")
+
+
+func _exit_tree():
+	enabled = {"rain": true, "clouds": true, "fog": true}
+	_apply()
+
+
+func _process(delta):
+	search_wait -= delta
+	if (world_env == null or not is_instance_valid(world_env)) and search_wait <= 0.0:
+		search_wait = 1.0
+		world_env = _find_world_env()
+	_apply()
+	_update_button()
+
+
+func set_enabled(key, on):
+	enabled[key] = on
+	_apply()
+	_refresh_menu()
+	_save_config()
+
+
+# --- the weather ---
+
+func _apply():
+	for cloud in get_tree().get_nodes_in_group("raincloud"):
+		_show(cloud.get_node_or_null("Particles"), enabled.rain)
+		_show(cloud.get_node_or_null("Particles_sheet"), enabled.rain)
+		_show(cloud.get_node_or_null("Particles_fog"), enabled.fog)
+		_show(cloud.get_node_or_null("mesh"), enabled.clouds)
+		_hear(cloud.get_node_or_null("AudioStreamPlayer3D"), enabled.rain)
+	_apply_env()
+
+
+func _show(node, on):
+	if node == null:
+		return
+	if not on and node.visible:
+		node.visible = false
+		node.set_meta(HID, true)
+	elif on and node.has_meta(HID):
+		node.visible = true
+		node.remove_meta(HID)
+
+
+func _hear(player, on):
+	if player == null:
+		return
+	if not on and not player.stream_paused:
+		player.stream_paused = true
+		player.set_meta(HID, true)
+	elif on and player.has_meta(HID):
+		player.stream_paused = false
+		player.remove_meta(HID)
+
+
+func _apply_env():
+	if world_env == null or not is_instance_valid(world_env) or world_env.environment == null:
+		return
+	var env = world_env.environment
+	if not enabled.fog and env.fog_enabled:
+		env.fog_enabled = false
+		env.set_meta(HID, true)
+	elif enabled.fog and env.has_meta(HID):
+		env.fog_enabled = true
+		env.remove_meta(HID)
+
+	# the game dims and grays everything while you stand under a rain cloud
+	if not enabled.clouds and world_env.rain:
+		world_env.des_color = CLEAR_COLOR
+		world_env.des_light = CLEAR_LIGHT
+		world_env.des_fog = world_env.default_fog
+		world_env.des_fog_end = world_env.default_fog_end
+		overcast_cleared = true
+	elif overcast_cleared and (enabled.clouds or not world_env.rain):
+		overcast_cleared = false
+		if world_env.rain:
+			world_env._rain_env(true, true)
+
+
+func _find_world_env():
+	var scene = get_tree().current_scene
+	if scene == null:
+		return null
+	var found = scene.find_node("WorldEnvironment", true, false)
+	if found != null and found.get("des_color") != null and found.has_method("_rain_env"):
+		return found
+	return null
+
+
+# --- the button and the menu ---
+
+func _get_hud():
+	var list = get_tree().get_nodes_in_group("controlled_player")
+	if list.empty():
+		return null
+	var hud = list[0].get("hud")
+	if hud == null or not is_instance_valid(hud):
+		return null
+	return hud
+
+
+func _build_ui():
+	layer = CanvasLayer.new()
+	layer.layer = 3
+	add_child(layer)
+
+	button = Control.new()
+	button.rect_size = Vector2(34, 34)
+	button.rect_position = button_pos
+	button.visible = false
+	button.hint_tooltip = "Environmental Controls (F8). Drag to move."
+	button.connect("draw", self, "_draw_button")
+	button.connect("gui_input", self, "_on_button_input")
+	layer.add_child(button)
+
+	menu = PanelContainer.new()
+	menu.visible = false
+	menu.add_stylebox_override("panel", _glass(Color(0.06, 0.12, 0.18, 0.85), Color(0.55, 1.0, 1.0, 0.45), 10))
+	layer.add_child(menu)
+	var column = VBoxContainer.new()
+	column.add_constant_override("separation", 6)
+	column.rect_min_size = Vector2(230, 0)
+	menu.add_child(column)
+
+	var head = HBoxContainer.new()
+	column.add_child(head)
+	var title = Label.new()
+	title.text = "Environmental Controls"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_color_override("font_color", Color(0.75, 0.95, 1.0))
+	head.add_child(title)
+	var close = _button("x")
+	close.connect("pressed", self, "_close_menu")
+	head.add_child(close)
+
+	for option in OPTIONS:
+		var b = _button("")
+		b.hint_tooltip = option[2]
+		b.connect("pressed", self, "_on_toggle", [option[0]])
+		column.add_child(b)
+		toggles[option[0]] = b
+	_refresh_menu()
+
+
+func _button(text):
+	var b = Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	var edge = Color(0.55, 1.0, 1.0, 0.5)
+	b.add_stylebox_override("normal", _glass(Color(0.2, 0.9, 0.95, 0.16), edge, 8))
+	b.add_stylebox_override("hover", _glass(Color(0.3, 1.0, 1.0, 0.30), edge, 8))
+	b.add_stylebox_override("pressed", _glass(Color(0.3, 1.0, 1.0, 0.45), edge, 8))
+	for state in ["font_color", "font_color_hover", "font_color_pressed"]:
+		b.add_color_override(state, Color(1, 1, 1))
+	return b
+
+
+func _glass(fill, edge, radius):
+	var box = StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = edge
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(radius)
+	for side in [MARGIN_LEFT, MARGIN_RIGHT]:
+		box.set_default_margin(side, 8)
+	for side in [MARGIN_TOP, MARGIN_BOTTOM]:
+		box.set_default_margin(side, 5)
+	return box
+
+
+func _refresh_menu():
+	for option in OPTIONS:
+		if toggles.has(option[0]):
+			toggles[option[0]].text = option[1] + ": " + ("On" if enabled[option[0]] else "Off")
+
+
+func _on_toggle(key):
+	set_enabled(key, not enabled[key])
+
+
+func _close_menu():
+	menu.visible = false
+
+
+func _toggle_menu():
+	menu.visible = not menu.visible
+	if menu.visible:
+		var screen = get_viewport().get_visible_rect().size
+		var size = menu.get_combined_minimum_size()
+		var pos = button.rect_position + Vector2(42, 0)
+		if pos.x + size.x > screen.x:
+			pos.x = button.rect_position.x - size.x - 8
+		pos.y = clamp(pos.y, 0, max(0, screen.y - size.y))
+		menu.rect_position = pos
+
+
+func _update_button():
+	var hud = _get_hud()
+	var show = hud != null and hud.get("menu") == 0 and hud.get("hud_hidden") != true
+	if show:
+		var popups = hud.get("popups")
+		show = typeof(popups) != TYPE_ARRAY or popups.empty()
+	button.visible = show
+	if not show:
+		menu.visible = false
+
+
+func _draw_button():
+	var all_on = enabled.rain and enabled.clouds and enabled.fog
+	button.draw_style_box(_glass(Color(0.06, 0.12, 0.18, 0.6), Color(0.55, 1.0, 1.0, 0.5), 8), Rect2(0, 0, 34, 34))
+	button.draw_circle(Vector2(21, 13), 6.5, Color(1.0, 0.86, 0.4))
+	var white = Color(0.92, 0.98, 1.0)
+	button.draw_circle(Vector2(11, 21), 5.0, white)
+	button.draw_circle(Vector2(17, 18), 6.5, white)
+	button.draw_circle(Vector2(23, 22), 4.5, white)
+	button.draw_rect(Rect2(11, 21, 12, 5.5), white)
+	if not all_on:
+		button.draw_line(Vector2(7, 28), Vector2(28, 7), Color(1.0, 0.35, 0.35), 2.5, true)
+
+
+func _on_button_input(event):
+	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed:
+		pressed = true
+		dragging = false
+		press_pos = event.global_position
+		drag_offset = button.rect_position - press_pos
+		button.accept_event()
+
+
+func _input(event):
+	if not pressed:
+		return
+	if event is InputEventMouseMotion:
+		if event.global_position.distance_to(press_pos) > 6:
+			dragging = true
+		if dragging:
+			var screen = get_viewport().get_visible_rect().size
+			var pos = event.global_position + drag_offset
+			button.rect_position = Vector2(clamp(pos.x, 0, screen.x - 34), clamp(pos.y, 0, screen.y - 34))
+			menu.visible = false
+	elif event is InputEventMouseButton and event.button_index == BUTTON_LEFT and not event.pressed:
+		pressed = false
+		if dragging:
+			button_pos = button.rect_position
+			_save_config()
+		else:
+			_toggle_menu()
+
+
+func _unhandled_key_input(event):
+	if event.pressed and not event.echo and event.scancode == KEY_F8 and button.visible:
+		var hud = _get_hud()
+		if hud != null and hud.get("using_chat") != true:
+			_toggle_menu()
+
+
+# --- settings ---
+
+func _load_config():
+	var file = File.new()
+	if file.open(CONFIG_PATH, File.READ) != OK:
+		return
+	var parsed = JSON.parse(file.get_as_text())
+	file.close()
+	if parsed.error != OK or typeof(parsed.result) != TYPE_DICTIONARY:
+		return
+	var data = parsed.result
+	for key in enabled.keys():
+		if typeof(data.get(key)) == TYPE_BOOL:
+			enabled[key] = data[key]
+	if typeof(data.get("x")) == TYPE_REAL and typeof(data.get("y")) == TYPE_REAL:
+		button_pos = Vector2(data.x, data.y)
+
+
+func _save_config():
+	button.update()
+	var file = File.new()
+	if file.open(CONFIG_PATH, File.WRITE) != OK:
+		return
+	var data = enabled.duplicate()
+	data["x"] = button_pos.x
+	data["y"] = button_pos.y
+	file.store_string(to_json(data))
+	file.close()
