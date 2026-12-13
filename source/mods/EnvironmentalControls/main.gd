@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.0.1"
+const VERSION = "1.0.2"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -260,7 +260,9 @@ func _on_button_input(event):
 	if event is InputEventMouseButton and event.button_index == BUTTON_LEFT and event.pressed:
 		pressed = true
 		dragging = false
-		press_pos = event.global_position
+		# the viewport's mouse position, not the event's: that one is in window pixels, which
+		# differ from screen positions whenever the window is not 1920x1080
+		press_pos = button.get_global_mouse_position()
 		drag_offset = button.rect_position - press_pos
 		button.accept_event()
 
@@ -269,11 +271,12 @@ func _input(event):
 	if not pressed:
 		return
 	if event is InputEventMouseMotion:
-		if event.global_position.distance_to(press_pos) > 6:
+		var mouse = button.get_global_mouse_position()
+		if mouse.distance_to(press_pos) > 6:
 			dragging = true
 		if dragging:
 			var screen = get_viewport().get_visible_rect().size
-			var pos = event.global_position + drag_offset
+			var pos = mouse + drag_offset
 			button.rect_position = Vector2(clamp(pos.x, 0, screen.x - 34), clamp(pos.y, 0, screen.y - 34))
 			menu.visible = false
 	elif event is InputEventMouseButton and event.button_index == BUTTON_LEFT and not event.pressed:

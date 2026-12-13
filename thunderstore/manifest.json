@@ -1,6 +1,6 @@
 {
     "name": "Environmental_Controls",
-    "version_number": "1.0.1",
+    "version_number": "1.0.2",
     "website_url": "https://github.com/faytleingod499/EnvironmentalControls",
     "description": "Turn off rain (sight and sound), clouds and fog on your own game. Each has its own switch. Click the cloud button or press F8. Client side. This mod was coded with AI.",
     "dependencies": [
