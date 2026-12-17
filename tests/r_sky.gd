@@ -45,8 +45,12 @@ func run():
 		["sunset_high", 18.45, [Vector3(20, 40, -30), Vector3(-30, 45, -46)]],
 		["night_moon", 0.5, [Vector3(30, 40, 20), Vector3(5, 62, -40)]],
 		["milky", 0.5, [Vector3(30, 40, 20), Vector3(75, 75, -5)]],
+		["aurora", 0.5, [Vector3(30, 40, 20), Vector3(30, 75, -60)]],
+		["aurora_low", 0.5, [Vector3(30, 9, 6), Vector3(30, 22, -40)]],
+		["aurora_off", 0.5, [Vector3(30, 40, 20), Vector3(30, 75, -60)], false],
 	]
 	for shot in shots:
+		mod.sky.aurora = shot.size() < 4
 		if shot[1] >= 0:
 			mod.sky.clock_override = shot[1]
 			mod.sky_mode = "time"

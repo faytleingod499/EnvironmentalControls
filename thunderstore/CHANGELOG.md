@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- New Aurora option: northern lights in the night sky, on the Night sky and after dark on Real time. On by default, with a switch in the menu.
+
 ## 1.1.2
 - The on-screen button now has the same aqua glass look as the other buttons.
 

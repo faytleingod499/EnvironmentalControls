@@ -21,7 +21,7 @@ Click the sun-and-cloud button (or press **F8**). Drag the button to move it.
 | Night | Stars, the Milky Way and the moon, with moonlit ground. |
 | Real time | Follows your computer's clock: sunrise around 6:30, sunset around 6:30 in the evening. |
 
-Switching between skies sweeps through sunset or sunrise over a few seconds. **Sky clouds** turns the white clouds of these skies on or off. Set Game if you want to use another sky mod.
+Switching between skies sweeps through sunset or sunrise over a few seconds. **Sky clouds** turns the white clouds of these skies on or off. **Aurora** adds green and violet northern lights to the night sky (Night, and after dark on Real time). Set Game if you want to use another sky mod.
 
 ## Good to know
 

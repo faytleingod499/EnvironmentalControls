@@ -20,6 +20,7 @@ const DAWN_TINT = Color("ff9d94")   # sunrise is pinker than sunset
 
 var mode = "game"
 var clouds = true
+var aurora = true
 var hour = DAY_HOUR
 var sweep_from = 0.0
 var sweep_by = 0.0
@@ -173,6 +174,7 @@ func apply():
 	material.set_shader_param("moon_dir", moon)
 	material.set_shader_param("stars", now.stars)
 	material.set_shader_param("cloud_amount", 1.0 if clouds else 0.0)
+	material.set_shader_param("aurora", 1.0 if aurora else 0.0)
 	material.set_shader_param("overcast", 1.0 if raining else 0.0)
 	material.set_shader_param("overcast_color", horizon)
 	material.set_shader_param("star_turn", hour / 24.0 * TAU * 0.25)
@@ -246,6 +248,7 @@ uniform float stars;
 uniform float cloud_amount;
 uniform float overcast;
 uniform float star_turn;
+uniform float aurora;
 
 varying vec3 ray;
 
@@ -313,6 +316,31 @@ void fragment() {
 		field += star_layer(q, 330.0, 0.22, TIME) * band * 0.8;
 		float horizon_fade = smoothstep(-0.02, 0.2, d.y);
 		color += (tint * glow * 0.42 + vec3(0.9, 0.93, 1.0) * field) * stars * horizon_fade;
+	}
+
+	// northern lights: curtains hung in the north, seen through a stack of slices
+	float glow_up = aurora * smoothstep(0.55, 0.95, stars);
+	if (glow_up > 0.001 && d.y > 0.02) {
+		vec3 sum = vec3(0.0);
+		for (int i = 0; i < 16; i++) {
+			float f = float(i) / 15.0;
+			float h = 1.2 + f * 5.0;
+			vec2 p = d.xz / d.y * h;
+			float wave = textureLod(noise, vec2(p.x * 0.010 + 0.31, TIME * 0.0009), 0.0).r;
+			float wave2 = textureLod(noise, vec2(p.x * 0.045 + 0.6, 0.2 + TIME * 0.0016), 0.0).r;
+			float edge = -9.0 + (wave - 0.5) * 16.0 + (wave2 - 0.5) * 5.0 + f * 1.5;
+			float dist = p.y - edge;
+			float sheet = exp(-dist * dist / (0.7 + 1.2 * f));
+			float rays = textureLod(noise, vec2(p.x * 0.30 + TIME * 0.003, 0.7), 0.0).r;
+			float rays2 = textureLod(noise, vec2(p.x * 0.09 - TIME * 0.002, 0.1), 0.0).r;
+			rays = smoothstep(0.38, 0.68, rays * 0.65 + rays2 * 0.55);
+			float pulse = 0.55 + 0.45 * sin(TIME * 0.4 + p.x * 0.15 + wave * 11.0);
+			vec3 tone = mix(vec3(0.12, 1.0, 0.42), vec3(0.2, 0.75, 0.7), smoothstep(0.2, 0.5, f));
+			tone = mix(tone, vec3(0.6, 0.2, 0.95), smoothstep(0.5, 0.95, f));
+			float weight = smoothstep(0.0, 0.12, f) * pow(1.0 - f, 0.8);
+			sum += tone * sheet * (0.08 + 0.92 * rays) * pulse * weight;
+		}
+		color += sum * 0.26 * glow_up * smoothstep(0.02, 0.2, d.y);
 	}
 
 	// sun

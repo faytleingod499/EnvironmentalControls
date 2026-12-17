@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.1.2"
+const VERSION = "1.2.0"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -23,9 +23,11 @@ const SKIES = [
 
 var sky_mode = "game"
 var sky_clouds = true
+var sky_aurora = true
 var sky
 var sky_buttons = {}
 var sky_clouds_button
+var sky_aurora_button
 
 var world_env = null
 var search_wait = 0.0
@@ -47,6 +49,7 @@ func _ready():
 	sky = load("res://mods/EnvironmentalControls/sky.gd").new()
 	add_child(sky)
 	sky.clouds = sky_clouds
+	sky.aurora = sky_aurora
 	sky.set_mode(sky_mode, true)
 	_build_ui()
 	print("[EnvironmentalControls] version ", VERSION, " loaded")
@@ -81,6 +84,13 @@ func set_sky(mode):
 	sky_mode = mode
 	sky.world_env = world_env
 	sky.set_mode(mode)
+	_refresh_menu()
+	_save_config()
+
+
+func set_sky_aurora(on):
+	sky_aurora = on
+	sky.aurora = on
 	_refresh_menu()
 	_save_config()
 
@@ -237,7 +247,15 @@ func _build_ui():
 	_add_tooltip(sky_clouds_button, "Sky clouds", "The white clouds painted on the Day, Night and Real time skies")
 	sky_clouds_button.connect("pressed", self, "_on_sky_clouds")
 	column.add_child(sky_clouds_button)
+	sky_aurora_button = _button("")
+	_add_tooltip(sky_aurora_button, "Aurora", "Northern lights in the night sky, on Night and after dark on Real time")
+	sky_aurora_button.connect("pressed", self, "_on_sky_aurora")
+	column.add_child(sky_aurora_button)
 	_refresh_menu()
+
+
+func _on_sky_aurora():
+	set_sky_aurora(not sky_aurora)
 
 
 func _on_sky_clouds():
@@ -302,6 +320,9 @@ func _refresh_menu():
 	if sky_clouds_button != null:
 		sky_clouds_button.text = "Sky clouds: " + ("On" if sky_clouds else "Off")
 		sky_clouds_button.disabled = sky_mode == "game"
+	if sky_aurora_button != null:
+		sky_aurora_button.text = "Aurora: " + ("On" if sky_aurora else "Off")
+		sky_aurora_button.disabled = sky_mode == "game"
 
 
 func _on_toggle(key):
@@ -418,6 +439,8 @@ func _load_config():
 		sky_mode = data.sky
 	if typeof(data.get("sky_clouds")) == TYPE_BOOL:
 		sky_clouds = data.sky_clouds
+	if typeof(data.get("sky_aurora")) == TYPE_BOOL:
+		sky_aurora = data.sky_aurora
 	if typeof(data.get("x")) == TYPE_REAL and typeof(data.get("y")) == TYPE_REAL:
 		button_pos = Vector2(data.x, data.y)
 
@@ -430,6 +453,7 @@ func _save_config():
 	var data = enabled.duplicate()
 	data["sky"] = sky_mode
 	data["sky_clouds"] = sky_clouds
+	data["sky_aurora"] = sky_aurora
 	data["x"] = button_pos.x
 	data["y"] = button_pos.y
 	file.store_string(to_json(data))
