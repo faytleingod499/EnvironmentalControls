@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.7
+- The aurora's ribbons are always present and wander in random directions, instead of rolling across the sky in waves.
+- The brightest spots stay a bright mint instead of turning white.
+
 ## 1.2.6
 - The aurora is now continuous streaks of light: no more stacked layers, ripples or crosshatching.
 - Fewer, larger arcs, more like a real aurora.

@@ -325,9 +325,16 @@ float band_average(float a, float b, float c, float w) {
 // where the ribbons are, as a number that rises by one from ribbon to ribbon, at height f (0 foot, 1 top)
 float aurora_phase(vec2 base, float f, float t, float soft) {
 	vec2 p = base * (1.0 + f * 1.8);
-	float sway = smooth_noise(p * 0.035 + vec2(-t * 0.006, 0.37), soft);
-	float fold = smooth_noise(p * 0.075 + vec2(t * 0.035, t * 0.012), soft);
-	return p.y * 0.15 + (sway - 0.5) * 3.2 + (fold - 0.5) * 1.4 + t * 0.03;
+	// the noise wanders back and forth on slow, unrelated paths, so the ribbons move in random ways
+	// instead of marching across the sky
+	vec2 slow = vec2(sin(t * 0.011) * 0.6 + sin(t * 0.0037) * 1.1, cos(t * 0.009) * 0.7 + sin(t * 0.0029) * 0.9);
+	vec2 quick = vec2(sin(t * 0.031) * 0.9 + sin(t * 0.017) * 0.7, cos(t * 0.027) * 0.8 + sin(t * 0.013) * 1.0);
+	float sway = smooth_noise(p * 0.035 + slow + vec2(0.0, 0.37), soft);
+	float fold = smooth_noise(p * 0.075 + quick, soft);
+	// ribbons sit closer together overhead and further apart towards the horizon, so there is always
+	// light above you without far-off ribbons piling up into stacked sheets
+	vec2 q = p / (1.0 + length(p) * 0.12);
+	return q.y * 0.32 + (sway - 0.5) * 2.6 + (fold - 0.5) * 1.2;
 }
 
 void fragment() {
@@ -420,8 +427,9 @@ void fragment() {
 				vec2 p = base * (1.0 + fh * 1.8);
 				float height = smoothstep(0.0, 0.07, fh) * exp(-fh * 2.4);
 				float seed = fract(sin(c * 12.9898) * 43758.5453);
-				float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.6 + seed * 40.0 + p.x * 0.1), 2.0);
-				float present = smoothstep(0.3, 0.5, fract(seed * 3.7));     // about half the bands stay dark
+				// every ribbon stays lit; its brightness only flickers gently in place
+				float life = 0.78 + 0.22 * sin(t * 0.37 + seed * 40.0 + p.x * 0.05) * sin(t * 0.23 + seed * 17.0 - p.x * 0.04);
+				float present = 0.6 + 0.4 * fract(seed * 3.7);
 				vec3 foot = mix(vec3(0.10, 1.0, 0.55), vec3(0.22, 1.0, 0.40), seed);
 				vec3 top = mix(vec3(0.20, 0.35, 1.0), vec3(0.50, 0.25, 1.0), fract(seed * 7.3));
 				vec3 tone = mix(foot, top, smoothstep(0.3, 0.9, fh));
@@ -430,10 +438,14 @@ void fragment() {
 			now_phase = next_phase;
 		}
 		// strong light saturates towards a bright mint core, like the real thing
-		vec3 light = sum * 0.62 * glow_up * smoothstep(0.05, 0.3, d.y);
-		vec3 vivid = vec3(1.0) - exp(-light * 1.4);
-		vivid += vec3(0.35, 0.45, 0.4) * smoothstep(0.55, 1.4, light.g);
-		color = color * (1.0 - 0.35 * clamp(light.g, 0.0, 1.0)) + vivid;
+		vec3 light = sum * 0.40 * glow_up * smoothstep(0.05, 0.3, d.y);
+		// strong light saturates smoothly: bright mint at most, never flat white
+		float strength = max(max(light.r, light.g), light.b);
+		float shown = 0.92 * (1.0 - exp(-strength * 1.5));
+		vec3 vivid = light / max(strength, 0.0001) * shown;
+		vivid += vec3(0.30, 0.32, 0.30) * smoothstep(0.55, 0.92, shown) * shown;
+		light = vec3(min(strength, 1.0));
+		color = color * (1.0 - 0.35 * light.g) + vivid;
 	}
 
 	// sun
