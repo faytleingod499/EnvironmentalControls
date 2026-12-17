@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.2.1"
+const VERSION = "1.2.2"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [

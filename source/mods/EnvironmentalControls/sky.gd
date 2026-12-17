@@ -320,35 +320,39 @@ void fragment() {
 		color += (tint * glow * 0.42 + vec3(0.9, 0.93, 1.0) * field) * stars * horizon_fade;
 	}
 
-	// northern lights: glowing curtains 100-250 km up, overhead across the whole sky.
+	// northern lights: long ribbons of light 100-250 km up, sweeping across the whole sky.
 	// Each slice is a flat layer at one height; a ribbon at the same ground spot shows in every layer,
-	// so stacking them stands the ribbons up into curtains, and fine detail along a ribbon becomes rays.
+	// so stacking them stands the ribbons up into curtains, and detail along a ribbon becomes rays.
 	float glow_up = aurora * smoothstep(0.55, 0.95, stars);
 	if (glow_up > 0.001 && d.y > 0.01) {
 		float t = TIME;
 		vec2 base = d.xz / d.y;
-		float active = smoothstep(0.30, 0.65, textureLod(noise, base * 0.018 + vec2(t * 0.0005, 0.41), 0.0).r);
+		float reach = length(base);
+		float soft = clamp(log2(1.0 + reach) * 1.6, 0.0, 6.0);   // blurrier noise far away, no sparkle
 		vec3 sum = vec3(0.0);
-		float jitter = hash(vec3(FRAGCOORD.xy, 3.0));    // breaks up the steps between slices
-		for (int i = 0; i < 20; i++) {
-			float f = (float(i) + jitter) / 20.0;   // 0 at the curtain's foot, 1 at its top
-			vec2 p = base * (1.0 + f * 1.7);
-			vec2 uv = p * 0.085;
-			vec2 warp = vec2(textureLod(noise, uv * 0.55 + vec2(t * 0.0019, 0.13), 0.0).r,
-			                 textureLod(noise, uv * 0.55 + vec2(0.57, t * 0.0015), 0.0).r) - 0.5;
-			uv += warp * 0.38;
-			float n = textureLod(noise, uv + vec2(0.29, 0.81), 0.0).r;
-			float width = 0.012 + length(p) * 0.0022;
-			float ribbon = 1.0 - smoothstep(0.0, width, abs(n - 0.5));
-			float rays = textureLod(noise, uv * 7.0 + vec2(t * 0.018, -t * 0.006), 0.0).r;
-			rays = 0.25 + 0.75 * smoothstep(0.32, 0.72, rays);
-			float pulse = 0.55 + 0.45 * sin(t * 0.7 + p.x * 0.35 + p.y * 0.22 + warp.x * 12.0);
-			float height = smoothstep(0.0, 0.07, f) * exp(-f * 2.6);
-			vec3 tone = mix(vec3(0.25, 1.0, 0.45), vec3(0.85, 0.18, 0.35), smoothstep(0.3, 0.95, f));
-			tone = mix(tone, vec3(0.9, 0.35, 0.7), (1.0 - smoothstep(0.0, 0.06, f)) * 0.6);
-			sum += tone * ribbon * rays * pulse * height;
+		for (int i = 0; i < 28; i++) {
+			float f = float(i) / 27.0;            // 0 at the curtain's foot, 1 at its top
+			vec2 p = base * (1.0 + f * 1.8);
+			float sway = textureLod(noise, p * 0.035 + vec2(-t * 0.006, 0.37), soft).r;
+			float fold = textureLod(noise, p * 0.11 + vec2(t * 0.02, t * 0.008), soft).r;
+			float phase = p.y * 0.28 + (sway - 0.5) * 4.0 + (fold - 0.5) * 1.4 + t * 0.03;
+			float id = floor(phase);
+			float across = fract(phase) - 0.5;
+			float width = 0.07 + reach * 0.006;
+			float ribbon = exp(-across * across / (width * width));
+			float seed = fract(sin(id * 12.9898) * 43758.5453);
+			float rays = textureLod(noise, vec2(p.x * 0.9 + t * 0.12 + seed, seed * 3.1 + f * 0.02), soft).r;
+			rays = 0.3 + 0.7 * smoothstep(0.3, 0.7, rays);
+			float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.45 + seed * 40.0 + p.x * 0.08), 2.0);
+			float height = smoothstep(0.0, 0.05, f) * exp(-f * 2.8);
+			vec3 foot = mix(vec3(0.2, 1.0, 0.3), vec3(0.15, 1.0, 0.55), seed * seed);
+			vec3 top = mix(vec3(0.9, 0.12, 0.45), vec3(0.55, 0.15, 1.0), fract(seed * 7.3));
+			vec3 tone = mix(foot, top, smoothstep(0.25, 0.85, f));
+			tone = mix(tone, vec3(1.0, 0.3, 0.75), (1.0 - smoothstep(0.0, 0.05, f)) * 0.5);
+			float present = 0.25 + 0.75 * smoothstep(0.15, 0.35, fract(seed * 3.7));
+			sum += tone * ribbon * rays * life * height * present;
 		}
-		color += sum * 0.24 * (0.35 + 0.65 * active) * glow_up * smoothstep(0.03, 0.28, d.y) * exp(-length(base) * 0.06);
+		color += sum * 0.22 * glow_up * smoothstep(0.02, 0.22, d.y);
 	}
 
 	// sun

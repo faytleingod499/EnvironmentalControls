@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+- The aurora is brighter and much more active: long ribbons of green with violet and red tops sweep, fold and ripple across the whole sky.
+- Fixed a grainy, pixelated look on the aurora.
+
 ## 1.2.1
 - The aurora now fills the whole sky overhead: realistic curtains with rays, green at the foot and red at the top, that drift, fold and pulse. It casts a faint green on the world.
 
