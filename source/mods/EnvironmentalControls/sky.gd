@@ -287,16 +287,42 @@ float cloud_density(vec2 uv) {
 	return body + detail * 0.45 + patches * 0.35;
 }
 
+float smooth_erf(float x) {
+	return tanh(x * (1.1283792 + 0.1009 * x * x));
+}
+
+// the noise read with smoothed steps between its pixels, so stretched across the sky it has no creases
+float smooth_level(vec2 uv, float level) {
+	float size = 512.0 / exp2(level);
+	vec2 x = uv * size + 0.5;
+	vec2 i = floor(x);
+	vec2 f = x - i;
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return textureLod(noise, (i + f - 0.5) / size, level).r;
+}
+
+// blurrier further away, blended between the two nearest blur levels so there are no rings
+float smooth_noise(vec2 uv, float lod) {
+	float low = floor(lod);
+	float a = smooth_level(uv, low);
+	if (lod - low < 0.001) {
+		return a;
+	}
+	return mix(a, smooth_level(uv, low + 1.0), lod - low);
+}
+
 // where the ribbons are, as a number that rises by one from ribbon to ribbon, at height f (0 foot, 1 top)
 float aurora_phase(vec2 base, float f, float t, float soft) {
 	vec2 p = base * (1.0 + f * 1.8);
-	float sway = textureLod(noise, p * 0.035 + vec2(-t * 0.006, 0.37), soft).r;
-	float fold = textureLod(noise, p * 0.11 + vec2(t * 0.035, t * 0.012), soft).r;
+	float sway = smooth_noise(p * 0.035 + vec2(-t * 0.006, 0.37), soft);
+	float fold = smooth_noise(p * 0.11 + vec2(t * 0.035, t * 0.012), soft);
 	return p.y * 0.28 + (sway - 0.5) * 4.0 + (fold - 0.5) * 1.4 + t * 0.03;
 }
 
 void fragment() {
-	vec3 d = normalize(ray);
+	// the exact view direction for this pixel (the ball's flat triangles would leave creases)
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
+	vec3 d = normalize(mat3(CAMERA_MATRIX) * (view.xyz / view.w));
 	float up = max(d.y, 0.0);
 	vec3 color = mix(horizon.rgb, zenith.rgb, pow(smoothstep(0.0, 0.75, up), 0.6));
 
@@ -341,39 +367,58 @@ void fragment() {
 		float width = 0.05 + reach * 0.004;
 		// rays: streaks that all point to the zenith, like tall rays seen from below
 		float around = atan(base.y, base.x) / 6.2831853;
-		float fine_rays = textureLod(noise, vec2(around * 40.0 + t * 0.004, reach * 0.015 - t * 0.01), 0.0).r;
-		float wide_rays = textureLod(noise, vec2(around * 12.0 - t * 0.003, 0.55 + reach * 0.01), 0.0).r;
+		float fine_rays = smooth_noise(vec2(around * 40.0 + t * 0.004, reach * 0.015 - t * 0.01), 0.0);
+		float wide_rays = smooth_noise(vec2(around * 12.0 - t * 0.003, 0.55 + reach * 0.01), 0.0);
 		float rays = mix(0.42, 1.0, smoothstep(0.32, 0.68, fine_rays * 0.55 + wide_rays * 0.45));
 		rays = mix(rays, 0.8, 1.0 - smoothstep(0.1, 0.6, reach));
 		vec3 sum = vec3(0.0);
+		float df = 1.0 / 23.0;
 		float now_phase = aurora_phase(base, 0.0, t, soft);
-		for (int i = 0; i < 24; i++) {
-			float f = float(i) / 23.0;              // 0 at the curtain's foot, 1 at its top
-			float next_phase = aurora_phase(base, float(i + 1) / 23.0, t, soft);
-			float step_w = max(width, abs(next_phase - now_phase) * 0.75);
-			vec2 p = base * (1.0 + f * 1.8);
-			float height = smoothstep(0.0, 0.04, f) * exp(-f * 2.4);
-			float c0 = floor(now_phase) + 0.5;
-			for (int k = -1; k <= 1; k++) {
-				float c = c0 + float(k);
-				float off = (now_phase - c) / step_w;
-				float sharp = exp(-off * off) * width / step_w;
-				float halo = (now_phase - c) / 0.4;
-				float glow = sharp + 0.02 * exp(-halo * halo);
-				if (glow < 0.002) {
-					continue;
+		for (int i = 0; i < 23; i++) {
+			float f = float(i) * df;                // 0 at the curtain's foot, 1 at its top
+			float next_phase = aurora_phase(base, f + df, t, soft);
+			float span = next_phase - now_phase;
+			// never sharper than a pixel: smooth edges instead of stair steps and thin lines
+			float pixel = max(fwidth(now_phase), fwidth(next_phase)) * 1.3;
+			float wide = max(width, pixel);
+			float keep = width / wide;     // a widened ribbon is dimmer, so the same light is spread out
+			float mid = (now_phase + next_phase) * 0.5;
+			float spread = smoothstep(0.1, 0.6, abs(span) / wide);
+			float first = floor(min(now_phase, next_phase) - 0.5) + 0.5;
+			for (int k = 0; k < 4; k++) {
+				float c = first + float(k);         // the middle of one ribbon
+				// the ribbon's brightness averaged over the stretch between this layer and the next
+				float x0 = (now_phase - c) / wide;
+				float x1 = (next_phase - c) / wide;
+				float sharp;
+				if (abs(x1 - x0) < 0.05) {
+					float xm = (x0 + x1) * 0.5;
+					sharp = exp(-xm * xm);
+				} else {
+					sharp = (smooth_erf(x1) - smooth_erf(x0)) * 0.8862269 / (x1 - x0);
 				}
+				float halo = (mid - c) / 0.4;
+				float glow = sharp * keep + 0.028 * exp(-halo * halo);
+				// height and color from where the ribbon really crosses, so nothing steps from layer to layer
+				float cross_at = clamp((c - now_phase) / (abs(span) < 0.00001 ? 0.00001 : span), 0.0, 1.0);
+				float fh = f + df * mix(0.5, cross_at, spread);
+				vec2 p = base * (1.0 + fh * 1.8);
+				float height = smoothstep(0.0, 0.07, fh) * exp(-fh * 2.4);
 				float seed = fract(sin(c * 12.9898) * 43758.5453);
 				float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.6 + seed * 40.0 + p.x * 0.1), 2.0);
 				float present = 0.3 + 0.7 * smoothstep(0.15, 0.35, fract(seed * 3.7));
-				vec3 foot = mix(vec3(0.18, 1.0, 0.42), vec3(0.3, 1.0, 0.3), seed);
-				vec3 top = mix(vec3(0.30, 0.30, 1.0), vec3(0.55, 0.25, 0.95), fract(seed * 7.3));
-				vec3 tone = mix(foot, top, smoothstep(0.3, 0.9, f));
+				vec3 foot = mix(vec3(0.10, 1.0, 0.55), vec3(0.22, 1.0, 0.40), seed);
+				vec3 top = mix(vec3(0.20, 0.35, 1.0), vec3(0.50, 0.25, 1.0), fract(seed * 7.3));
+				vec3 tone = mix(foot, top, smoothstep(0.3, 0.9, fh));
 				sum += tone * glow * rays * life * height * present;
 			}
 			now_phase = next_phase;
 		}
-		color += sum * 0.30 * glow_up * smoothstep(0.02, 0.22, d.y);
+		// strong light saturates towards a bright mint core, like the real thing
+		vec3 light = sum * 0.62 * glow_up * smoothstep(0.05, 0.3, d.y);
+		vec3 vivid = vec3(1.0) - exp(-light * 1.4);
+		vivid += vec3(0.35, 0.45, 0.4) * smoothstep(0.55, 1.4, light.g);
+		color = color * (1.0 - 0.35 * clamp(light.g, 0.0, 1.0)) + vivid;
 	}
 
 	// sun
@@ -421,7 +466,7 @@ void fragment() {
 	}
 
 	color = mix(color, horizon.rgb * mix(1.0, 0.6, smoothstep(0.0, -0.4, d.y)), smoothstep(0.0, -0.03, d.y));
-	color += (hash(vec3(FRAGCOORD.xy, 1.0)) - 0.5) / 400.0;
+	color += (hash(vec3(FRAGCOORD.xy, 1.0)) - 0.5) / 160.0;    // hides 8-bit color steps in smooth glows
 	ALBEDO = color;
 }
 """
