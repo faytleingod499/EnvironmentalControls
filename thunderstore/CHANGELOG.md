@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.3
+- Removed the F8 hotkey, which clashed with other mods. Use the on-screen button.
+
 ## 1.2.2
 - The aurora is brighter and much more active: long ribbons of green with violet and red tops sweep, fold and ripple across the whole sky.
 - Fixed a grainy, pixelated look on the aurora.

@@ -2,7 +2,7 @@ extends Node
 # Environmental Controls: turn rain, clouds and fog off, on your own game only.
 # Nothing is sent to anyone. Weather still happens (rain fish, quests), you just do not see or hear it.
 
-const VERSION = "1.2.2"
+const VERSION = "1.2.3"
 const CONFIG_PATH = "user://environmentalcontrols.json"
 const HID = "envc_hid"                # marks what this mod changed, so only that is put back
 const OPTIONS = [
@@ -198,7 +198,7 @@ func _build_ui():
 	button.connect("mouse_entered", self, "_on_button_hover", [true])
 	button.connect("mouse_exited", self, "_on_button_hover", [false])
 	layer.add_child(button)
-	_add_tooltip(button, "Environment", "Click (or press F8) for weather and sky. Drag to move this button")
+	_add_tooltip(button, "Environment", "Click for weather and sky. Drag to move this button")
 
 	menu = PanelContainer.new()
 	menu.visible = false
@@ -411,13 +411,6 @@ func _input(event):
 			button_pos = button.rect_position
 			_save_config()
 		else:
-			_toggle_menu()
-
-
-func _unhandled_key_input(event):
-	if event.pressed and not event.echo and event.scancode == KEY_F8 and button.visible:
-		var hud = _get_hud()
-		if hud != null and hud.get("using_chat") != true:
 			_toggle_menu()
 
 

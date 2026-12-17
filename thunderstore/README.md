@@ -4,7 +4,7 @@ Turn weather off when you would rather not see or hear it.
 
 *This mod was coded with AI.*
 
-Click the sun-and-cloud button (or press **F8**). Drag the button to move it.
+Click the sun-and-cloud button. Drag the button to move it.
 
 | Switch | When it is off |
 |---|---|
