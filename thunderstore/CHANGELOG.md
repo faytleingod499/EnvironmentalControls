@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.6
+- The aurora is now continuous streaks of light: no more stacked layers, ripples or crosshatching.
+- Fewer, larger arcs, more like a real aurora.
+
 ## 1.2.5
 - Brighter, more saturated aurora colors, closer to the real thing.
 - Fixed the remaining banding, stair steps and creases in the aurora and sky.

@@ -311,12 +311,23 @@ float smooth_noise(vec2 uv, float lod) {
 	return mix(a, smooth_level(uv, low + 1.0), lod - low);
 }
 
+// a ribbon's brightness (a bell curve around phase c, width w) averaged over phases a..b
+float band_average(float a, float b, float c, float w) {
+	float x0 = (a - c) / w;
+	float x1 = (b - c) / w;
+	if (abs(x1 - x0) < 0.05) {
+		float xm = (x0 + x1) * 0.5;
+		return exp(-xm * xm);
+	}
+	return (smooth_erf(x1) - smooth_erf(x0)) * 0.8862269 / (x1 - x0);
+}
+
 // where the ribbons are, as a number that rises by one from ribbon to ribbon, at height f (0 foot, 1 top)
 float aurora_phase(vec2 base, float f, float t, float soft) {
 	vec2 p = base * (1.0 + f * 1.8);
 	float sway = smooth_noise(p * 0.035 + vec2(-t * 0.006, 0.37), soft);
-	float fold = smooth_noise(p * 0.11 + vec2(t * 0.035, t * 0.012), soft);
-	return p.y * 0.28 + (sway - 0.5) * 4.0 + (fold - 0.5) * 1.4 + t * 0.03;
+	float fold = smooth_noise(p * 0.075 + vec2(t * 0.035, t * 0.012), soft);
+	return p.y * 0.15 + (sway - 0.5) * 3.2 + (fold - 0.5) * 1.4 + t * 0.03;
 }
 
 void fragment() {
@@ -365,40 +376,44 @@ void fragment() {
 		float reach = length(base);
 		float soft = clamp(log2(1.0 + reach) * 1.6, 0.0, 6.0);   // blurrier noise far away, no sparkle
 		float width = 0.05 + reach * 0.004;
-		// rays: streaks that all point to the zenith, like tall rays seen from below
+		// how big one pixel is here (worked out, so it is smooth everywhere)
+		float pixel_angle = 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
+		float pixel_base = pixel_angle * (1.0 + reach * reach);
+		// rays: streaks that all point to the zenith, like tall rays seen from below,
+		// blurred to the pixel size so they never shimmer into fine crossing lines
 		float around = atan(base.y, base.x) / 6.2831853;
-		float fine_rays = smooth_noise(vec2(around * 40.0 + t * 0.004, reach * 0.015 - t * 0.01), 0.0);
-		float wide_rays = smooth_noise(vec2(around * 12.0 - t * 0.003, 0.55 + reach * 0.01), 0.0);
+		float turn_per_pixel = pixel_angle / (6.2831853 * max(sqrt(1.0 - d.y * d.y), 0.05));
+		float fine_lod = clamp(log2(max(turn_per_pixel * 40.0 * 512.0 * 1.5, 1.0)), 0.0, 8.0);
+		float wide_lod = clamp(log2(max(turn_per_pixel * 12.0 * 512.0 * 1.5, 1.0)), 0.0, 8.0);
+		float along = log2(1.0 + reach) * 0.04;
+		float fine_rays = smooth_noise(vec2(around * 40.0 + t * 0.004, along - t * 0.01), fine_lod);
+		float wide_rays = smooth_noise(vec2(around * 12.0 - t * 0.003, 0.55 + along), wide_lod);
 		float rays = mix(0.42, 1.0, smoothstep(0.32, 0.68, fine_rays * 0.55 + wide_rays * 0.45));
 		rays = mix(rays, 0.8, 1.0 - smoothstep(0.1, 0.6, reach));
 		vec3 sum = vec3(0.0);
-		float df = 1.0 / 23.0;
+		float df = 1.0 / 48.0;
 		float now_phase = aurora_phase(base, 0.0, t, soft);
-		for (int i = 0; i < 23; i++) {
+		for (int i = 0; i < 48; i++) {
 			float f = float(i) * df;                // 0 at the curtain's foot, 1 at its top
 			float next_phase = aurora_phase(base, f + df, t, soft);
 			float span = next_phase - now_phase;
 			// never sharper than a pixel: smooth edges instead of stair steps and thin lines
-			float pixel = max(fwidth(now_phase), fwidth(next_phase)) * 1.3;
+			float pixel = pixel_base * (1.0 + 1.8 * (f + df)) * 0.45 * 1.3;
 			float wide = max(width, pixel);
 			float keep = width / wide;     // a widened ribbon is dimmer, so the same light is spread out
-			float mid = (now_phase + next_phase) * 0.5;
 			float spread = smoothstep(0.1, 0.6, abs(span) / wide);
-			float first = floor(min(now_phase, next_phase) - 0.5) + 0.5;
-			for (int k = 0; k < 4; k++) {
+			float halo_w = max(0.25, pixel);
+			float first = ceil(min(now_phase, next_phase) - 1.25) + 0.5;
+			float last = max(now_phase, next_phase) + 0.75;
+			for (int k = 0; k < 5; k++) {
 				float c = first + float(k);         // the middle of one ribbon
-				// the ribbon's brightness averaged over the stretch between this layer and the next
-				float x0 = (now_phase - c) / wide;
-				float x1 = (next_phase - c) / wide;
-				float sharp;
-				if (abs(x1 - x0) < 0.05) {
-					float xm = (x0 + x1) * 0.5;
-					sharp = exp(-xm * xm);
-				} else {
-					sharp = (smooth_erf(x1) - smooth_erf(x0)) * 0.8862269 / (x1 - x0);
+				if (c > last) {
+					break;
 				}
-				float halo = (mid - c) / 0.4;
-				float glow = sharp * keep + 0.028 * exp(-halo * halo);
+				// the ribbon and its soft glow, both averaged over the stretch between this layer and the
+				// next, so the layers join into one continuous sheet of light
+				float glow = band_average(now_phase, next_phase, c, wide) * keep
+					+ 0.04 * band_average(now_phase, next_phase, c, halo_w) * (0.25 / halo_w);
 				// height and color from where the ribbon really crosses, so nothing steps from layer to layer
 				float cross_at = clamp((c - now_phase) / (abs(span) < 0.00001 ? 0.00001 : span), 0.0, 1.0);
 				float fh = f + df * mix(0.5, cross_at, spread);
@@ -406,7 +421,7 @@ void fragment() {
 				float height = smoothstep(0.0, 0.07, fh) * exp(-fh * 2.4);
 				float seed = fract(sin(c * 12.9898) * 43758.5453);
 				float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.6 + seed * 40.0 + p.x * 0.1), 2.0);
-				float present = 0.3 + 0.7 * smoothstep(0.15, 0.35, fract(seed * 3.7));
+				float present = smoothstep(0.3, 0.5, fract(seed * 3.7));     // about half the bands stay dark
 				vec3 foot = mix(vec3(0.10, 1.0, 0.55), vec3(0.22, 1.0, 0.40), seed);
 				vec3 top = mix(vec3(0.20, 0.35, 1.0), vec3(0.50, 0.25, 1.0), fract(seed * 7.3));
 				vec3 tone = mix(foot, top, smoothstep(0.3, 0.9, fh));
@@ -466,7 +481,10 @@ void fragment() {
 	}
 
 	color = mix(color, horizon.rgb * mix(1.0, 0.6, smoothstep(0.0, -0.4, d.y)), smoothstep(0.0, -0.03, d.y));
-	color += (hash(vec3(FRAGCOORD.xy, 1.0)) - 0.5) / 160.0;    // hides 8-bit color steps in smooth glows
+	// a little even, patternless noise hides 8-bit color steps in smooth glows
+	float grain = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453)
+		+ fract(sin(dot(FRAGCOORD.xy, vec2(39.3468, 11.135))) * 24634.6345) - 1.0;
+	color += grain / 255.0;
 	ALBEDO = color;
 }
 """
