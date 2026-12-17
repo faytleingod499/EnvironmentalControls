@@ -47,7 +47,8 @@ func run():
 		["milky", 0.5, [Vector3(30, 40, 20), Vector3(75, 75, -5)]],
 		["aurora", 0.5, [Vector3(30, 40, 20), Vector3(30, 75, -60)]],
 		["aurora_low", 0.5, [Vector3(30, 9, 6), Vector3(30, 22, -40)]],
-		["aurora_off", 0.5, [Vector3(30, 40, 20), Vector3(30, 75, -60)], false],
+		["aurora_up", 0.5, [Vector3(30, 9, 6), Vector3(31, 60, -2)]],
+		["aurora_later", 0.5, [Vector3(30, 40, 20), Vector3(30, 75, -60)]],
 	]
 	for shot in shots:
 		mod.sky.aurora = shot.size() < 4

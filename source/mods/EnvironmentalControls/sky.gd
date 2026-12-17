@@ -151,6 +151,8 @@ func apply():
 		horizon.a = 1.0
 		energy *= 0.75
 
+	if aurora and not raining:
+		ambient = ambient.linear_interpolate(Color("7fe6b4"), 0.14 * smoothstep(0.55, 0.95, now.stars))
 	env.ambient_light_sky_contribution = 0.0
 	env.ambient_light_energy = energy
 	env.ambient_light_color = ambient
@@ -318,29 +320,35 @@ void fragment() {
 		color += (tint * glow * 0.42 + vec3(0.9, 0.93, 1.0) * field) * stars * horizon_fade;
 	}
 
-	// northern lights: curtains hung in the north, seen through a stack of slices
+	// northern lights: glowing curtains 100-250 km up, overhead across the whole sky.
+	// Each slice is a flat layer at one height; a ribbon at the same ground spot shows in every layer,
+	// so stacking them stands the ribbons up into curtains, and fine detail along a ribbon becomes rays.
 	float glow_up = aurora * smoothstep(0.55, 0.95, stars);
-	if (glow_up > 0.001 && d.y > 0.02) {
+	if (glow_up > 0.001 && d.y > 0.01) {
+		float t = TIME;
+		vec2 base = d.xz / d.y;
+		float active = smoothstep(0.30, 0.65, textureLod(noise, base * 0.018 + vec2(t * 0.0005, 0.41), 0.0).r);
 		vec3 sum = vec3(0.0);
-		for (int i = 0; i < 16; i++) {
-			float f = float(i) / 15.0;
-			float h = 1.2 + f * 5.0;
-			vec2 p = d.xz / d.y * h;
-			float wave = textureLod(noise, vec2(p.x * 0.010 + 0.31, TIME * 0.0009), 0.0).r;
-			float wave2 = textureLod(noise, vec2(p.x * 0.045 + 0.6, 0.2 + TIME * 0.0016), 0.0).r;
-			float edge = -9.0 + (wave - 0.5) * 16.0 + (wave2 - 0.5) * 5.0 + f * 1.5;
-			float dist = p.y - edge;
-			float sheet = exp(-dist * dist / (0.7 + 1.2 * f));
-			float rays = textureLod(noise, vec2(p.x * 0.30 + TIME * 0.003, 0.7), 0.0).r;
-			float rays2 = textureLod(noise, vec2(p.x * 0.09 - TIME * 0.002, 0.1), 0.0).r;
-			rays = smoothstep(0.38, 0.68, rays * 0.65 + rays2 * 0.55);
-			float pulse = 0.55 + 0.45 * sin(TIME * 0.4 + p.x * 0.15 + wave * 11.0);
-			vec3 tone = mix(vec3(0.12, 1.0, 0.42), vec3(0.2, 0.75, 0.7), smoothstep(0.2, 0.5, f));
-			tone = mix(tone, vec3(0.6, 0.2, 0.95), smoothstep(0.5, 0.95, f));
-			float weight = smoothstep(0.0, 0.12, f) * pow(1.0 - f, 0.8);
-			sum += tone * sheet * (0.08 + 0.92 * rays) * pulse * weight;
+		float jitter = hash(vec3(FRAGCOORD.xy, 3.0));    // breaks up the steps between slices
+		for (int i = 0; i < 20; i++) {
+			float f = (float(i) + jitter) / 20.0;   // 0 at the curtain's foot, 1 at its top
+			vec2 p = base * (1.0 + f * 1.7);
+			vec2 uv = p * 0.085;
+			vec2 warp = vec2(textureLod(noise, uv * 0.55 + vec2(t * 0.0019, 0.13), 0.0).r,
+			                 textureLod(noise, uv * 0.55 + vec2(0.57, t * 0.0015), 0.0).r) - 0.5;
+			uv += warp * 0.38;
+			float n = textureLod(noise, uv + vec2(0.29, 0.81), 0.0).r;
+			float width = 0.012 + length(p) * 0.0022;
+			float ribbon = 1.0 - smoothstep(0.0, width, abs(n - 0.5));
+			float rays = textureLod(noise, uv * 7.0 + vec2(t * 0.018, -t * 0.006), 0.0).r;
+			rays = 0.25 + 0.75 * smoothstep(0.32, 0.72, rays);
+			float pulse = 0.55 + 0.45 * sin(t * 0.7 + p.x * 0.35 + p.y * 0.22 + warp.x * 12.0);
+			float height = smoothstep(0.0, 0.07, f) * exp(-f * 2.6);
+			vec3 tone = mix(vec3(0.25, 1.0, 0.45), vec3(0.85, 0.18, 0.35), smoothstep(0.3, 0.95, f));
+			tone = mix(tone, vec3(0.9, 0.35, 0.7), (1.0 - smoothstep(0.0, 0.06, f)) * 0.6);
+			sum += tone * ribbon * rays * pulse * height;
 		}
-		color += sum * 0.26 * glow_up * smoothstep(0.02, 0.2, d.y);
+		color += sum * 0.24 * (0.35 + 0.65 * active) * glow_up * smoothstep(0.03, 0.28, d.y) * exp(-length(base) * 0.06);
 	}
 
 	// sun

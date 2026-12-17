@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1
+- The aurora now fills the whole sky overhead: realistic curtains with rays, green at the foot and red at the top, that drift, fold and pulse. It casts a faint green on the world.
+
 ## 1.2.0
 - New Aurora option: northern lights in the night sky, on the Night sky and after dark on Real time. On by default, with a switch in the menu.
 
