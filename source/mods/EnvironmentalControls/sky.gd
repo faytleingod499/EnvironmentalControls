@@ -287,6 +287,14 @@ float cloud_density(vec2 uv) {
 	return body + detail * 0.45 + patches * 0.35;
 }
 
+// where the ribbons are, as a number that rises by one from ribbon to ribbon, at height f (0 foot, 1 top)
+float aurora_phase(vec2 base, float f, float t, float soft) {
+	vec2 p = base * (1.0 + f * 1.8);
+	float sway = textureLod(noise, p * 0.035 + vec2(-t * 0.006, 0.37), soft).r;
+	float fold = textureLod(noise, p * 0.11 + vec2(t * 0.035, t * 0.012), soft).r;
+	return p.y * 0.28 + (sway - 0.5) * 4.0 + (fold - 0.5) * 1.4 + t * 0.03;
+}
+
 void fragment() {
 	vec3 d = normalize(ray);
 	float up = max(d.y, 0.0);
@@ -320,39 +328,52 @@ void fragment() {
 		color += (tint * glow * 0.42 + vec3(0.9, 0.93, 1.0) * field) * stars * horizon_fade;
 	}
 
-	// northern lights: long ribbons of light 100-250 km up, sweeping across the whole sky.
-	// Each slice is a flat layer at one height; a ribbon at the same ground spot shows in every layer,
-	// so stacking them stands the ribbons up into curtains, and detail along a ribbon becomes rays.
+	// northern lights: tall curtains of light 100-250 km up, all across the sky.
+	// Each layer is the sky at one height. A ribbon at the same ground spot shows in every layer, so the
+	// layers stand it up into a curtain, and detail on the ground becomes rays that point to the zenith.
+	// Each layer's ribbon is widened to reach the next layer, so the layers blend with no lines or grain.
 	float glow_up = aurora * smoothstep(0.55, 0.95, stars);
 	if (glow_up > 0.001 && d.y > 0.01) {
 		float t = TIME;
 		vec2 base = d.xz / d.y;
 		float reach = length(base);
 		float soft = clamp(log2(1.0 + reach) * 1.6, 0.0, 6.0);   // blurrier noise far away, no sparkle
+		float width = 0.05 + reach * 0.004;
+		// rays: streaks that all point to the zenith, like tall rays seen from below
+		float around = atan(base.y, base.x) / 6.2831853;
+		float fine_rays = textureLod(noise, vec2(around * 40.0 + t * 0.004, reach * 0.015 - t * 0.01), 0.0).r;
+		float wide_rays = textureLod(noise, vec2(around * 12.0 - t * 0.003, 0.55 + reach * 0.01), 0.0).r;
+		float rays = mix(0.42, 1.0, smoothstep(0.32, 0.68, fine_rays * 0.55 + wide_rays * 0.45));
+		rays = mix(rays, 0.8, 1.0 - smoothstep(0.1, 0.6, reach));
 		vec3 sum = vec3(0.0);
-		for (int i = 0; i < 28; i++) {
-			float f = float(i) / 27.0;            // 0 at the curtain's foot, 1 at its top
+		float now_phase = aurora_phase(base, 0.0, t, soft);
+		for (int i = 0; i < 24; i++) {
+			float f = float(i) / 23.0;              // 0 at the curtain's foot, 1 at its top
+			float next_phase = aurora_phase(base, float(i + 1) / 23.0, t, soft);
+			float step_w = max(width, abs(next_phase - now_phase) * 0.75);
 			vec2 p = base * (1.0 + f * 1.8);
-			float sway = textureLod(noise, p * 0.035 + vec2(-t * 0.006, 0.37), soft).r;
-			float fold = textureLod(noise, p * 0.11 + vec2(t * 0.02, t * 0.008), soft).r;
-			float phase = p.y * 0.28 + (sway - 0.5) * 4.0 + (fold - 0.5) * 1.4 + t * 0.03;
-			float id = floor(phase);
-			float across = fract(phase) - 0.5;
-			float width = 0.07 + reach * 0.006;
-			float ribbon = exp(-across * across / (width * width));
-			float seed = fract(sin(id * 12.9898) * 43758.5453);
-			float rays = textureLod(noise, vec2(p.x * 0.9 + t * 0.12 + seed, seed * 3.1 + f * 0.02), soft).r;
-			rays = 0.3 + 0.7 * smoothstep(0.3, 0.7, rays);
-			float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.45 + seed * 40.0 + p.x * 0.08), 2.0);
-			float height = smoothstep(0.0, 0.05, f) * exp(-f * 2.8);
-			vec3 foot = mix(vec3(0.2, 1.0, 0.3), vec3(0.15, 1.0, 0.55), seed * seed);
-			vec3 top = mix(vec3(0.9, 0.12, 0.45), vec3(0.55, 0.15, 1.0), fract(seed * 7.3));
-			vec3 tone = mix(foot, top, smoothstep(0.25, 0.85, f));
-			tone = mix(tone, vec3(1.0, 0.3, 0.75), (1.0 - smoothstep(0.0, 0.05, f)) * 0.5);
-			float present = 0.25 + 0.75 * smoothstep(0.15, 0.35, fract(seed * 3.7));
-			sum += tone * ribbon * rays * life * height * present;
+			float height = smoothstep(0.0, 0.04, f) * exp(-f * 2.4);
+			float c0 = floor(now_phase) + 0.5;
+			for (int k = -1; k <= 1; k++) {
+				float c = c0 + float(k);
+				float off = (now_phase - c) / step_w;
+				float sharp = exp(-off * off) * width / step_w;
+				float halo = (now_phase - c) / 0.4;
+				float glow = sharp + 0.02 * exp(-halo * halo);
+				if (glow < 0.002) {
+					continue;
+				}
+				float seed = fract(sin(c * 12.9898) * 43758.5453);
+				float life = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.6 + seed * 40.0 + p.x * 0.1), 2.0);
+				float present = 0.3 + 0.7 * smoothstep(0.15, 0.35, fract(seed * 3.7));
+				vec3 foot = mix(vec3(0.18, 1.0, 0.42), vec3(0.3, 1.0, 0.3), seed);
+				vec3 top = mix(vec3(0.30, 0.30, 1.0), vec3(0.55, 0.25, 0.95), fract(seed * 7.3));
+				vec3 tone = mix(foot, top, smoothstep(0.3, 0.9, f));
+				sum += tone * glow * rays * life * height * present;
+			}
+			now_phase = next_phase;
 		}
-		color += sum * 0.22 * glow_up * smoothstep(0.02, 0.22, d.y);
+		color += sum * 0.30 * glow_up * smoothstep(0.02, 0.22, d.y);
 	}
 
 	// sun

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4
+- Redrawn aurora, modeled on real footage: bright green curtains with blue-violet tops, rays that point overhead, and a corona straight up.
+- Fixed lines and jagged edges across the aurora.
+
 ## 1.2.3
 - Removed the F8 hotkey, which clashed with other mods. Use the on-screen button.
 
